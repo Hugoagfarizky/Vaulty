@@ -1,0 +1,15 @@
+# Build & Cache (all on Drive D)
+target/
+node_modules/
+dist/
+.cache/
+
+# Local test vaults
+*.vaulty/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/

@@ -1,0 +1,168 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #FFFFFF;
+  --bg-sidebar: #F8F7FC;
+  --bg-subtle: #F1EEFA;
+  --bg-hover: #ECE7FA;
+  --border-subtle: #E9E4F5;
+  --border-strong: #D6CCF0;
+
+  --accent-primary: #7C3AED;
+  --accent-hover: #6D28D9;
+  --accent-soft: #A78BFA;
+  --accent-tint: #EDE9FE;
+
+  --text-primary: #1E1B4B;
+  --text-secondary: #6B6580;
+  --text-muted: #958FA8;
+
+  --status-success: #10B981;
+  --status-warning: #F59E0B;
+  --status-danger: #EF4444;
+
+  --scrollbar-thumb: #8575B8;
+  --scrollbar-track: #F8F7FC;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: "Plus Jakarta Sans", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+}
+
+code,
+pre,
+.font-mono {
+  font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+}
+
+/* Standard modern scrollbar with >= 3:1 thumb contrast & WebKit fallback */
+.vaulty-scroll {
+  --scrollbar-thumb: #8575B8;
+  --scrollbar-track: #F8F7FC;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin;
+}
+
+@supports not (scrollbar-color: auto) {
+  .vaulty-scroll {
+    scrollbar-width: auto;
+  }
+  .vaulty-scroll::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .vaulty-scroll::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 999px;
+  }
+  .vaulty-scroll::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+}
+
+/* Native <dialog> modal rules (per modern-web-guidance/dialog) */
+dialog.vaulty-dialog {
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  padding: 0;
+  margin: auto;
+  box-shadow: 0 24px 64px -16px rgba(30, 27, 75, 0.22), 0 4px 16px rgba(124, 58, 237, 0.08);
+  max-height: 90vh;
+  max-width: 92vw;
+  overflow: hidden;
+}
+
+dialog.vaulty-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.vaulty-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.vaulty-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(30, 27, 75, 0.34);
+  backdrop-filter: blur(4px);
+}
+
+/* Accessible toolbar buttons styled directly from ARIA state */
+[role="toolbar"] button {
+  min-inline-size: 28px;
+  min-block-size: 28px;
+}
+
+[role="toolbar"] button[aria-pressed="true"] {
+  background-color: var(--accent-primary);
+  color: #FFFFFF;
+  box-shadow: inset 0 0 0 1px var(--accent-hover);
+}
+
+@media (hover: hover) {
+  [role="toolbar"] button:not([aria-pressed="true"]):hover {
+    background-color: var(--bg-hover);
+    color: var(--text-primary);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .vaulty-transition {
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+/* Asset card preview background toggles (especially useful for Software & Brand Logos) */
+.bg-preview-white {
+  background-color: #FFFFFF;
+}
+
+.bg-preview-checker {
+  background-color: #FFFFFF;
+  background-image:
+    linear-gradient(45deg, #F1EEFA 25%, transparent 25%),
+    linear-gradient(-45deg, #F1EEFA 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #F1EEFA 75%),
+    linear-gradient(-45deg, transparent 75%, #F1EEFA 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+.bg-preview-dark {
+  background-color: #1E1B4B;
+}
+
+/* Visually hidden live region */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="vaulty-left" x1="16" y1="20" x2="64" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6D28D9" />
+      <stop offset="100%" stop-color="#7C3AED" />
+    </linearGradient>
+    <linearGradient id="vaulty-back-sheet" x1="60" y1="20" x2="106" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9368F7" />
+      <stop offset="100%" stop-color="#7C3AED" />
+    </linearGradient>
+    <linearGradient id="vaulty-front-sheet" x1="64" y1="28" x2="112" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#B794F6" />
+      <stop offset="100%" stop-color="#9B7BF7" />
+    </linearGradient>
+    <linearGradient id="vaulty-fold" x1="48" y1="68" x2="66" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4C1D95" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#4C1D95" stop-opacity="0.05" />
+    </linearGradient>
+  </defs>
+  <!-- Left bold arm (Royal Purple) -->
+  <polygon points="14,20 44,20 74,84 48,108" fill="url(#vaulty-left)" />
+  <!-- Back right layered folder sheet -->
+  <polygon points="73,20 105,20 69,100 48,108" fill="url(#vaulty-back-sheet)" />
+  <!-- Fold shadow at intersection -->
+  <polygon points="48,108 66,68 74,84" fill="url(#vaulty-fold)" />
+  <!-- Front right layered folder sheet (Soft Lavender) -->
+  <polygon points="81,28 114,28 79,108 48,108" fill="url(#vaulty-front-sheet)" />
+</svg>
