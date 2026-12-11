@@ -30,6 +30,12 @@ fn tool_definitions() -> Value {
         {
             "name": "list_vaults",
             "description": "List recent Vaulty asset vaults and the currently active vault path.",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
             "inputSchema": {
                 "type": "object",
                 "properties": {}
@@ -38,6 +44,12 @@ fn tool_definitions() -> Value {
         {
             "name": "get_vault_stats",
             "description": "Return asset counts, collection counts, project packs, watch folders, and storage breakdown for the active Vaulty vault.",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -48,6 +60,12 @@ fn tool_definitions() -> Value {
         {
             "name": "list_categories_and_collections",
             "description": "List all 16 curated Vaulty asset categories along with their category-scoped collections, nested sub-collections, and cross-category Project Packs.",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -58,6 +76,12 @@ fn tool_definitions() -> Value {
         {
             "name": "search_assets",
             "description": "Search Vaulty assets using full-text search (FTS5), category, collection, project pack, tags, file extension, or closest dominant HEX color (CIELAB).",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -76,6 +100,12 @@ fn tool_definitions() -> Value {
         {
             "name": "get_asset_detail",
             "description": "Get complete metadata, resolved file path, dominant colors, tags, collections, and inline text content (for SVG, code snippets, AI prompts, GitHub repos, color palettes, tools, docs, CSV/JSON datasets) for a specific asset.",
+            "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
             "inputSchema": {
                 "type": "object",
                 "required": ["asset_id"],
@@ -89,6 +119,12 @@ fn tool_definitions() -> Value {
         {
             "name": "copy_asset_to_project",
             "description": "Copy one or more Vaulty assets (or an entire Project Pack) directly into a target project directory on disk so the user can immediately use them in code or design.",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
             "inputSchema": {
                 "type": "object",
                 "required": ["target_dir"],
@@ -103,6 +139,12 @@ fn tool_definitions() -> Value {
         {
             "name": "create_collection",
             "description": "Create a new collection (or nested sub-collection) inside one of Vaulty's 16 curated asset categories.",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
             "inputSchema": {
                 "type": "object",
                 "required": ["category_id", "name"],
@@ -119,6 +161,12 @@ fn tool_definitions() -> Value {
         {
             "name": "assign_to_collection",
             "description": "Assign one or more existing assets to a category collection or a cross-category Project Pack without duplicating files.",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
             "inputSchema": {
                 "type": "object",
                 "required": ["asset_ids"],
@@ -133,6 +181,12 @@ fn tool_definitions() -> Value {
         {
             "name": "save_native_asset",
             "description": "Save a new AI Prompt, GitHub Repo, SVG icon/logo, Color Palette, Code Snippet/Shader, UI Template, CLI Tool/Cheat Sheet, Doc/Proposal, Mock Data, or Reference Link directly into Vaulty.",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
             "inputSchema": {
                 "type": "object",
                 "required": ["category_id", "name", "ext", "content"],
@@ -459,15 +513,56 @@ fn main() -> Result<()> {
 mod tests {
     use super::*;
 
+    fn call_tool(id: i64, name: &str, arguments: Value, vp: &str) -> Value {
+        let resp = handle_mcp_request(
+            &json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "method": "tools/call",
+                "params": {
+                    "name": name,
+                    "arguments": arguments
+                }
+            }),
+            Some(vp),
+        )
+        .unwrap();
+        assert!(
+            resp["result"]["isError"].is_null(),
+            "tool {name} returned error: {resp}"
+        );
+        let text = resp["result"]["content"][0]["text"].as_str().unwrap();
+        serde_json::from_str(text).unwrap()
+    }
+
     #[test]
-    fn test_mcp_roundtrip_tools() {
+    fn test_all_tools_declare_complete_mcp_annotations() {
+        let list = handle_mcp_request(
+            &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}),
+            None,
+        )
+        .unwrap();
+        let tools = list["result"]["tools"].as_array().unwrap();
+        assert_eq!(tools.len(), 9);
+        for tool in tools {
+            let name = tool["name"].as_str().unwrap();
+            let ann = &tool["annotations"];
+            assert!(ann["readOnlyHint"].is_boolean(), "{name} missing readOnlyHint");
+            assert!(ann["destructiveHint"].is_boolean(), "{name} missing destructiveHint");
+            assert!(ann["idempotentHint"].is_boolean(), "{name} missing idempotentHint");
+            assert!(ann["openWorldHint"].is_boolean(), "{name} missing openWorldHint");
+        }
+    }
+
+    #[test]
+    fn test_mcp_roundtrip_all_nine_tools() {
         let tmp = std::env::temp_dir().join(format!("vaulty_mcp_test_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         let vault_path = tmp.join("Mcp.vaulty");
         let _vault = Vault::create(&vault_path, "MCP Test Vault").unwrap();
         let vp_str = vault_path.to_string_lossy().to_string();
 
-        // 1. Initialize
+        // 0. Initialize & tools/list
         let init = handle_mcp_request(
             &json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}),
             Some(&vp_str),
@@ -475,59 +570,102 @@ mod tests {
         .unwrap();
         assert_eq!(init["result"]["serverInfo"]["name"], "vaulty-mcp");
 
-        // 2. Tools list
-        let list = handle_mcp_request(
-            &json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
-            Some(&vp_str),
-        )
-        .unwrap();
-        assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 9);
+        // 1. list_vaults
+        let vaults = call_tool(2, "list_vaults", json!({}), &vp_str);
+        assert!(vaults["recent_vaults"].is_array());
 
-        // 3. Save native SVG via MCP
-        let save = handle_mcp_request(
-            &json!({
-                "jsonrpc": "2.0",
-                "id": 3,
-                "method": "tools/call",
-                "params": {
-                    "name": "save_native_asset",
-                    "arguments": {
-                        "category_id": "design",
-                        "name": "Rust Mark",
-                        "ext": "svg",
-                        "content": "<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64'><circle cx='32' cy='32' r='28' fill='#7C3AED'/></svg>",
-                        "tags": ["logo", "rust"]
-                    }
-                }
+        // 2. get_vault_stats
+        let stats = call_tool(3, "get_vault_stats", json!({}), &vp_str);
+        assert_eq!(stats["vault"]["name"], "MCP Test Vault");
+        assert_eq!(stats["stats"]["total_assets"], 0);
+
+        // 3. list_categories_and_collections
+        let tree = call_tool(4, "list_categories_and_collections", json!({}), &vp_str);
+        assert_eq!(tree["categories"].as_array().unwrap().len(), 16);
+
+        // 4. create_collection
+        let col = call_tool(
+            5,
+            "create_collection",
+            json!({
+                "category_id": "design",
+                "name": "Dev Brand Icons",
+                "description": "SVG icons for software projects",
+                "accent_color": "#7C3AED"
             }),
-            Some(&vp_str),
-        )
-        .unwrap();
-        let saved_json: Value =
-            serde_json::from_str(save["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
-        let asset_id = saved_json["id"].as_str().unwrap().to_string();
+            &vp_str,
+        );
+        let col_id = col["id"].as_str().unwrap().to_string();
+        assert_eq!(col["name"], "Dev Brand Icons");
 
-        // 4. Search & Copy to project
+        // 5. save_native_asset
+        let saved = call_tool(
+            6,
+            "save_native_asset",
+            json!({
+                "category_id": "design",
+                "name": "Rust Mark",
+                "ext": "svg",
+                "content": "<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64'><circle cx='32' cy='32' r='28' fill='#7C3AED'/></svg>",
+                "tags": ["logo", "rust"]
+            }),
+            &vp_str,
+        );
+        let asset_id = saved["id"].as_str().unwrap().to_string();
+
+        // 6. assign_to_collection
+        let assign = call_tool(
+            7,
+            "assign_to_collection",
+            json!({
+                "asset_ids": [asset_id],
+                "collection_id": col_id
+            }),
+            &vp_str,
+        );
+        assert_eq!(assign["ok"], true);
+        assert_eq!(assign["assigned"], 1);
+
+        // 7. search_assets
+        let search = call_tool(
+            8,
+            "search_assets",
+            json!({
+                "query": "Rust",
+                "category_id": "design",
+                "collection_id": col_id,
+                "ext": "svg"
+            }),
+            &vp_str,
+        );
+        assert_eq!(search["total"], 1);
+        assert_eq!(search["assets"][0]["id"], asset_id);
+
+        // 8. get_asset_detail
+        let detail = call_tool(
+            9,
+            "get_asset_detail",
+            json!({
+                "asset_id": asset_id,
+                "include_content": true
+            }),
+            &vp_str,
+        );
+        assert_eq!(detail["asset"]["name"], "Rust Mark");
+        assert!(detail["text_content"].as_str().unwrap().contains("<svg"));
+
+        // 9. copy_asset_to_project
         let out_dir = tmp.join("user_project_icons");
-        let copy = handle_mcp_request(
-            &json!({
-                "jsonrpc": "2.0",
-                "id": 4,
-                "method": "tools/call",
-                "params": {
-                    "name": "copy_asset_to_project",
-                    "arguments": {
-                        "asset_ids": [asset_id],
-                        "target_dir": out_dir.to_string_lossy()
-                    }
-                }
+        let copy = call_tool(
+            10,
+            "copy_asset_to_project",
+            json!({
+                "asset_ids": [asset_id],
+                "target_dir": out_dir.to_string_lossy()
             }),
-            Some(&vp_str),
-        )
-        .unwrap();
-        let copy_json: Value =
-            serde_json::from_str(copy["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
-        assert_eq!(copy_json["count"], 1);
+            &vp_str,
+        );
+        assert_eq!(copy["count"], 1);
         assert!(out_dir.join("Rust Mark.svg").exists());
 
         let _ = std::fs::remove_dir_all(&tmp);
