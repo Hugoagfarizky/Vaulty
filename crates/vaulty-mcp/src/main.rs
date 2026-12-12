@@ -203,6 +203,27 @@ fn tool_definitions() -> Value {
                     "vault_path": { "type": "string" }
                 }
             }
+        },
+        {
+            "name": "import_files",
+            "description": "Import one or more existing local files from disk (photos, vectors, audio, video, fonts, 3D models, docs, etc.) into Vaulty with automatic metadata/thumbnail/color extraction and BLAKE3 deduplication.",
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "inputSchema": {
+                "type": "object",
+                "required": ["paths"],
+                "properties": {
+                    "paths": { "type": "array", "items": { "type": "string" }, "description": "Absolute file paths on disk to import" },
+                    "copy_to_managed": { "type": "boolean", "description": "Copy into Vaulty per-category assets/ folder (default true)" },
+                    "category_id": { "type": "string", "description": "Optional category override (auto-detected from extension if omitted)" },
+                    "collection_id": { "type": "string", "description": "Optional collection ID to assign imported assets to" },
+                    "vault_path": { "type": "string" }
+                }
+            }
         }
     ])
 }
@@ -469,6 +490,23 @@ fn execute_tool(name: &str, args: &Value, default_vault: Option<&str>) -> Result
             let asset = vault.create_native_asset(&input)?;
             Ok(serde_json::to_value(asset)?)
         }
+        "import_files" => {
+            let paths: Vec<PathBuf> = args
+                .get("paths")
+                .and_then(|v| v.as_array())
+                .ok_or_else(|| anyhow!("paths array is required"))?
+                .iter()
+                .filter_map(|v| v.as_str().map(PathBuf::from))
+                .collect();
+            let copy_to_managed = args
+                .get("copy_to_managed")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
+            let category_id = args.get("category_id").and_then(|v| v.as_str());
+            let collection_id = args.get("collection_id").and_then(|v| v.as_str());
+            let summary = vault.import_files(&paths, copy_to_managed, category_id, collection_id, None)?;
+            Ok(serde_json::to_value(summary)?)
+        }
         other => Err(anyhow!("Unknown Vaulty MCP tool: {other}")),
     }
 }
@@ -543,7 +581,7 @@ mod tests {
         )
         .unwrap();
         let tools = list["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 9);
+        assert_eq!(tools.len(), 10);
         for tool in tools {
             let name = tool["name"].as_str().unwrap();
             let ann = &tool["annotations"];
@@ -667,6 +705,26 @@ mod tests {
         );
         assert_eq!(copy["count"], 1);
         assert!(out_dir.join("Rust Mark.svg").exists());
+
+        // 10. import_files (from disk into collection)
+        let ext_file = tmp.join("imported-sample.svg");
+        std::fs::write(
+            &ext_file,
+            "<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32'><rect width='32' height='32' fill='#10B981'/></svg>",
+        )
+        .unwrap();
+        let imp = call_tool(
+            11,
+            "import_files",
+            json!({
+                "paths": [ext_file.to_string_lossy()],
+                "copy_to_managed": true,
+                "category_id": "design",
+                "collection_id": col_id
+            }),
+            &vp_str,
+        );
+        assert_eq!(imp["imported"].as_array().unwrap().len(), 1);
 
         let _ = std::fs::remove_dir_all(&tmp);
     }
