@@ -19,7 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api, formatBytes, pickFolder, useModalDialog } from "../lib/api";
+import { api, formatBytes, openExternalPath, pickFolder, useModalDialog } from "../lib/api";
 import { useVaultStore } from "../store/useVaultStore";
 import type { McpConfigInfo } from "../types/vault";
 
@@ -1061,6 +1061,7 @@ export function CreateNativeAssetModal() {
 export function SettingsModal() {
   const {
     activeModal,
+    activeVault,
     closeModal,
     watchFolders,
     categoryTree,
@@ -1326,6 +1327,28 @@ export function SettingsModal() {
                   {formatBytes(stats?.db_bytes ?? 0)}
                 </div>
               </div>
+            </div>
+
+            <div className="rounded-xl border border-[#E9E4F5] bg-[#FAF9FE] p-4 flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-[#1E1B4B]">
+                  Folder Aset Per Kategori (`assets/`)
+                </div>
+                <div className="text-[11px] text-[#6B6580] mt-0.5 truncate font-mono">
+                  {activeVault ? `${activeVault.path}\\assets` : "assets/"}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeVault) {
+                    void openExternalPath(`${activeVault.path}\\assets`);
+                  }
+                }}
+                className="px-3.5 py-2 rounded-xl bg-[#7C3AED] text-xs font-semibold text-white hover:bg-[#6D28D9] shrink-0 cursor-pointer"
+              >
+                Buka Folder
+              </button>
             </div>
 
             <div className="rounded-xl border border-[#E9E4F5] bg-white p-4 flex items-center justify-between gap-4">

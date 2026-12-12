@@ -54,8 +54,24 @@ mod tests {
         assert_eq!(res1.duplicates.len(), 0);
         let asset = &res1.imported[0];
         assert_eq!(asset.ext, "svg");
+        assert_eq!(asset.file_path, "assets/design/vaulty-icon.svg");
+        assert!(vault_dir.join("assets").join("design").join("vaulty-icon.svg").exists());
         assert!(asset.thumb_path.is_some());
         assert!(!asset.colors.is_empty());
+
+        // Importing a DIFFERENT file with the exact same name auto-suffixes without overwriting
+        let svg_file_v2 = tmp.path().join("v2_dir").join("vaulty-icon.svg");
+        std::fs::create_dir_all(svg_file_v2.parent().unwrap()).unwrap();
+        std::fs::write(
+            &svg_file_v2,
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><circle cx="32" cy="32" r="24" fill="#10B981"/></svg>"##,
+        )
+        .unwrap();
+        let res_v2 = vault
+            .import_files(&[svg_file_v2], true, Some("design"), None, None)
+            .unwrap();
+        assert_eq!(res_v2.imported.len(), 1);
+        assert_eq!(res_v2.imported[0].file_path, "assets/design/vaulty-icon-2.svg");
 
         // Importing exact same file again triggers BLAKE3 deduplication
         let res2 = vault

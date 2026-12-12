@@ -1223,7 +1223,8 @@ impl Database {
             |r| r.get(0),
         )?;
 
-        let managed_bytes = dir_size(&self.vault_root.join("managed"));
+        let managed_bytes =
+            dir_size(&self.vault_root.join("assets")) + dir_size(&self.vault_root.join("managed"));
         let cache_bytes = dir_size(&self.vault_root.join("thumbnails"))
             + dir_size(&self.vault_root.join("waveforms"));
         let db_bytes = std::fs::metadata(self.vault_root.join("vault.db"))
@@ -1262,6 +1263,34 @@ impl Database {
             }
         }
         Ok(assets)
+    }
+
+    pub fn list_legacy_managed_assets(&self) -> Result<Vec<(String, String, String, String, String)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, category_id, name, ext, file_path
+             FROM assets
+             WHERE storage_mode IN ('managed', 'native')
+               AND file_path LIKE 'managed/%'",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, String>(4)?,
+            ))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
+    pub fn update_asset_file_path(&self, asset_id: &str, new_file_path: &str) -> Result<()> {
+        let now = Utc::now().timestamp_millis();
+        self.conn.execute(
+            "UPDATE assets SET file_path = ?1, updated_at = ?2 WHERE id = ?3",
+            params![new_file_path, now, asset_id],
+        )?;
+        Ok(())
     }
 }
 

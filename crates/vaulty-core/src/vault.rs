@@ -66,16 +66,24 @@ pub fn register_recent_vault(info: &VaultInfo) -> Result<AppConfig> {
 }
 
 impl Vault {
+    fn ensure_vault_dirs(root_path: &Path) -> Result<()> {
+        std::fs::create_dir_all(root_path)?;
+        std::fs::create_dir_all(root_path.join("assets"))?;
+        for (cat_id, _, _, _) in BUILTIN_CATEGORIES {
+            std::fs::create_dir_all(root_path.join("assets").join(cat_id))?;
+        }
+        std::fs::create_dir_all(root_path.join("thumbnails"))?;
+        std::fs::create_dir_all(root_path.join("waveforms"))?;
+        std::fs::create_dir_all(root_path.join("covers"))?;
+        Ok(())
+    }
+
     pub fn create(root_path: &Path, name: &str) -> Result<Self> {
         let trimmed = name.trim();
         if trimmed.is_empty() {
             return Err(anyhow!("Vault name cannot be empty"));
         }
-        std::fs::create_dir_all(root_path)?;
-        std::fs::create_dir_all(root_path.join("managed"))?;
-        std::fs::create_dir_all(root_path.join("thumbnails"))?;
-        std::fs::create_dir_all(root_path.join("waveforms"))?;
-        std::fs::create_dir_all(root_path.join("covers"))?;
+        Self::ensure_vault_dirs(root_path)?;
 
         let now = Utc::now().timestamp_millis();
         let info = VaultInfo {
@@ -113,10 +121,7 @@ impl Vault {
         if !root_path.exists() {
             return Err(anyhow!("Vault folder does not exist: {}", root_path.display()));
         }
-        std::fs::create_dir_all(root_path.join("managed"))?;
-        std::fs::create_dir_all(root_path.join("thumbnails"))?;
-        std::fs::create_dir_all(root_path.join("waveforms"))?;
-        std::fs::create_dir_all(root_path.join("covers"))?;
+        Self::ensure_vault_dirs(root_path)?;
 
         let meta_path = root_path.join("vault.json");
         let info = if meta_path.exists() {
@@ -142,11 +147,40 @@ impl Vault {
         };
 
         let db = Database::open(root_path)?;
-        Ok(Self {
+        let vault = Self {
             info,
             root: root_path.to_path_buf(),
             db,
-        })
+        };
+        let _ = vault.migrate_legacy_managed_to_category_folders();
+        Ok(vault)
+    }
+
+    /// Automatically migrates any legacy `managed/<hex>/` or `managed/native/` files
+    /// into human-readable per-category folders `assets/<category_id>/<name>.<ext>`.
+    pub fn migrate_legacy_managed_to_category_folders(&self) -> Result<usize> {
+        let legacy = self.db.list_legacy_managed_assets()?;
+        let mut migrated = 0;
+        for (id, category_id, name, ext, old_rel) in legacy {
+            let old_abs = self.root.join(&old_rel);
+            if !old_abs.exists() {
+                continue;
+            }
+            let (new_rel, new_abs) =
+                allocate_category_file_path(&self.root, &category_id, &name, &ext)?;
+            if std::fs::rename(&old_abs, &new_abs).is_err() {
+                std::fs::copy(&old_abs, &new_abs)?;
+                let _ = std::fs::remove_file(&old_abs);
+            }
+            self.db.update_asset_file_path(&id, &new_rel)?;
+            migrated += 1;
+        }
+        // Clean up empty legacy `managed/` subdirectories if nothing remains inside
+        let legacy_dir = self.root.join("managed");
+        if legacy_dir.exists() && crate::db::dir_size(&legacy_dir) == 0 {
+            let _ = std::fs::remove_dir_all(&legacy_dir);
+        }
+        Ok(migrated)
     }
 
     /// Import one or more files into the vault (either Managed Copy or Watched reference).
@@ -232,19 +266,14 @@ impl Vault {
             .to_string();
 
         let (storage_mode, stored_path) = if copy_to_managed {
-            let bucket = &indexed.blake3_hash[..2];
-            let managed_sub = self.root.join("managed").join(bucket);
-            std::fs::create_dir_all(&managed_sub)?;
-            let filename = if indexed.ext.is_empty() {
-                indexed.blake3_hash.clone()
-            } else {
-                format!("{}.{}", indexed.blake3_hash, indexed.ext)
-            };
-            let dest = managed_sub.join(&filename);
-            if !dest.exists() {
-                std::fs::copy(src, &dest)?;
-            }
-            ("managed", format!("managed/{bucket}/{filename}"))
+            let (rel_path, dest) = allocate_category_file_path(
+                &self.root,
+                &indexed.category_id,
+                &display_name,
+                &indexed.ext,
+            )?;
+            std::fs::copy(src, &dest)?;
+            ("managed", rel_path)
         } else {
             ("watched", src.to_string_lossy().to_string())
         };
@@ -435,10 +464,12 @@ impl Vault {
         let ext = input.ext.trim().trim_start_matches('.').to_lowercase();
         let safe_ext = if ext.is_empty() { "txt".to_string() } else { ext };
 
-        let native_dir = self.root.join("managed").join("native");
-        std::fs::create_dir_all(&native_dir)?;
-        let rel_path = format!("managed/native/{id}.{safe_ext}");
-        let abs_path = self.root.join(&rel_path);
+        let (rel_path, abs_path) = allocate_category_file_path(
+            &self.root,
+            &input.category_id,
+            input.name.trim(),
+            &safe_ext,
+        )?;
         std::fs::write(&abs_path, input.content.as_bytes())?;
 
         // Index the written file (gives SVG thumbs, colors, snippet metadata, BLAKE3 hash)
@@ -608,10 +639,54 @@ enum SingleImportOutcome {
 }
 
 fn sanitize_filename(name: &str) -> String {
-    name.chars()
+    let cleaned: String = name
+        .trim()
+        .chars()
         .map(|c| match c {
             '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '_',
             _ => c,
         })
-        .collect()
+        .collect();
+    let trimmed = cleaned.trim_matches(|c| c == '.' || c == ' ');
+    if trimmed.is_empty() {
+        "untitled".to_string()
+    } else {
+        trimmed.chars().take(120).collect()
+    }
+}
+
+fn allocate_category_file_path(
+    vault_root: &Path,
+    category_id: &str,
+    display_name: &str,
+    ext: &str,
+) -> Result<(String, PathBuf)> {
+    let safe_cat = sanitize_filename(category_id);
+    let cat_dir = vault_root.join("assets").join(&safe_cat);
+    std::fs::create_dir_all(&cat_dir)?;
+
+    let stem = sanitize_filename(display_name);
+    let clean_ext = ext.trim().trim_start_matches('.').to_lowercase();
+
+    let mut attempt: usize = 1;
+    loop {
+        let candidate_name = if attempt == 1 {
+            if clean_ext.is_empty() {
+                stem.clone()
+            } else {
+                format!("{stem}.{clean_ext}")
+            }
+        } else if clean_ext.is_empty() {
+            format!("{stem}-{attempt}")
+        } else {
+            format!("{stem}-{attempt}.{clean_ext}")
+        };
+
+        let abs = cat_dir.join(&candidate_name);
+        if !abs.exists() {
+            let rel = format!("assets/{safe_cat}/{candidate_name}");
+            return Ok((rel, abs));
+        }
+        attempt += 1;
+    }
 }
